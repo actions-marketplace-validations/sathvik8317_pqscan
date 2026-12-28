@@ -49,6 +49,15 @@ def test_python_rsa_2048_keygen_is_found_with_file_and_line(make_tree):
         ("a.js", "crypto.generateKeyPairSync('rsa', { modulusLength: 4096 })", "RSA-4096", "high"),
         ("a.ts", "generateKeyPair('ec', { namedCurve: 'prime256v1' }, cb)", "ECC P-256", "high"),
         ("a.js", "const dh = crypto.createECDH('secp256k1')", "ECDH secp256k1", "high"),
+        # Size or curve not written out in the call
+        ("a.py", "k = rsa.generate_private_key(public_exponent=65537, key_size=bits)", "RSA", "high"),
+        ("a.py", "k = rsa.generate_private_key(\n    public_exponent=65537,\n    key_size=2048)", "RSA-2048", "high"),
+        ("a.py", "k = RSA.generate(bits)", "RSA", "high"),
+        ("a.py", "k = ec.generate_private_key(self.curve, default_backend())", "ECC", "high"),
+        ("a.go", "k, _ := rsa.GenerateKey(rand.Reader, bits)", "RSA", "high"),
+        ("a.go", "k, _ := ecdsa.GenerateKey(curve, rand.Reader)", "ECDSA", "medium"),
+        ("a.js", "generateKeyPairSync('rsa', { modulusLength: bits })", "RSA", "high"),
+        ("a.js", "generateKeyPairSync('ec', options)", "ECC", "high"),
         # JWT signing algorithms
         ("a.js", "jwt.sign(payload, key, { algorithm: 'RS256' })", "JWT RS256", "medium"),
         ("a.py", 'jwt.encode(claims, key, algorithm="ES256")', "JWT ES256", "medium"),
@@ -58,6 +67,24 @@ def test_each_language_pattern_gets_label_and_risk(make_tree, filename, code, al
     [finding] = scan(make_tree({filename: code + "\n"}))
 
     assert (finding.algorithm, finding.risk) == (algorithm, risk)
+
+
+def test_x25519_half_of_an_ml_kem_hybrid_is_not_flagged(make_tree):
+    root = make_tree(
+        {
+            "hybrid.py": (
+                "self.x = X25519PrivateKey.generate()\n"
+                "self.k = mlkem.MLKEM768PrivateKey.generate()\n"
+            ),
+            "hybrid.go": (
+                "dk, _ := mlkem.GenerateKey768()\n"
+                "x, _ := ecdh.X25519().GenerateKey(rand.Reader)\n"
+            ),
+            "plain.py": "# TODO: move to mlkem\nx = X25519PrivateKey.generate()\n",
+        }
+    )
+
+    assert [f.path for f in scan(root)] == ["plain.py"]
 
 
 def test_commented_out_crypto_is_ignored(make_tree):
@@ -75,6 +102,7 @@ def test_non_source_files_and_safe_crypto_are_not_flagged(make_tree):
     root = make_tree(
         {
             "README.md": "We used to call RSA.generate(2048) here.\n",
+            "app.egg-info/PKG-INFO": "Finds SSLProtocol all in Apache configs.\n",  # a copy of the README
             "sym.py": "cipher = AES.new(key, AES.MODE_GCM)\nh = hashlib.sha256(data)\n",
         }
     )
@@ -99,7 +127,11 @@ def test_pattern_inside_a_longer_name_is_not_flagged(make_tree):
         ("web/__tests__/jwt.js", True),
         ("web/src/jwt.spec.ts", True),
         ("src/test/java/KeysTest.java", True),
+        ("nginx/nginx-roundtrip-testdata/nginx.conf", True),
+        ("src/certbot_integration_tests/utils/misc.py", True),
+        ("compat-test/server.py", True),
         ("app/main.go", False),
+        ("app/latest-keys/keys.py", False),
         ("app/latest/keys.py", False),
         ("app/contest.py", False),
         ("examples/vulnerable-app/keys.py", False),

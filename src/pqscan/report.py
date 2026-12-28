@@ -3,7 +3,7 @@
 import re
 import uuid
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 
 from pqscan import __version__
@@ -16,6 +16,21 @@ RISK_ORDER = {"critical": 0, "high": 1, "medium": 2}
 def ordered(findings: list[Finding]) -> list[Finding]:
     """Non-test findings first, then by risk, path and line."""
     return sorted(findings, key=lambda f: (is_test_path(f.path), RISK_ORDER[f.risk], f.path, f.line))
+
+
+def one_per_line(findings: list[Finding]) -> list[Finding]:
+    """Joins findings of one rule on one line, so a list of JWT algorithms is one entry."""
+    merged: dict[tuple, Finding] = {}
+    for f in findings:
+        key = (f.rule_id, f.path, f.line)
+        if key in merged and f.rule_id == "JWT_ASYMMETRIC":
+            first = merged[key]
+            name = f.algorithm.removeprefix("JWT ")
+            if name not in first.algorithm:
+                merged[key] = replace(first, algorithm=f"{first.algorithm}, {name}")
+        else:
+            merged[key if key not in merged else (*key, len(merged))] = f
+    return list(merged.values())
 
 
 def _size(f: Finding) -> str | None:
@@ -123,7 +138,7 @@ LEVEL = {"critical": "error", "high": "error", "medium": "warning"}
 
 def to_sarif(findings: list[Finding], base: str = "") -> dict:
     """base: folder prefix for the uris, so GitHub can find files from the repo root."""
-    found = ordered(findings)
+    found = one_per_line(ordered(findings))
     rules: dict[str, dict] = {}
     for f in found:
         rule = rules.setdefault(

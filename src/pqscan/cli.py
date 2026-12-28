@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from pqscan import __version__
-from pqscan.report import ordered, to_cyclonedx, to_json, to_sarif
+from pqscan.report import one_per_line, ordered, to_cyclonedx, to_json, to_sarif
 from pqscan.rules import Finding
 from pqscan.scanner import is_test_path, scan
 
@@ -61,7 +61,7 @@ def format_report(findings: list[Finding]) -> str:
     if in_tests:
         lines.append(f"{in_tests} of them are in test files, listed last.")
     lines.append("")
-    for f in ordered(findings):
+    for f in one_per_line(ordered(findings)):
         test = " (test)" if is_test_path(f.path) else ""
         lines.append(f"{f.risk.upper():<9} {f.algorithm:<25} {f.path}:{f.line}{test}")
         lines.append(f"          {f.snippet}")
