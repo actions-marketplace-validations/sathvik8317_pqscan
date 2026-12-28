@@ -1,3 +1,5 @@
+import json
+
 from pqscan.cli import main
 
 
@@ -49,3 +51,17 @@ def test_findings_in_test_files_are_counted_and_listed_last(make_tree, capsys):
     assert out.splitlines()[1] == "2 of them are in test files, listed last."
     assert out.index("app/main.go:1") < out.index("pkg/keys_test.go:1 (test)")
     assert "testdata/gen.go:1 (test)" in out
+
+
+def test_a_line_listing_many_jwt_algorithms_is_one_entry(make_tree, capsys):
+    root = make_tree({"sign.js": "const ALGS = ['RS256', 'RS384', 'HS256', 'ES256'];\n"})
+
+    main([str(root)])
+    out = capsys.readouterr().out
+
+    assert out.count("sign.js:1") == 1
+    assert "JWT RS256, RS384, ES256" in out
+
+    main([str(root), "--format", "sarif"])
+    [result] = json.loads(capsys.readouterr().out)["runs"][0]["results"]
+    assert "JWT RS256, RS384, ES256" in result["message"]["text"]

@@ -38,6 +38,7 @@ class Rule:
     replacement: str
     patterns: tuple[re.Pattern[str], ...]
     unless: re.Pattern[str] | None = None  # skip a match that also contains this
+    unless_near: re.Pattern[str] | None = None  # skip a match with this close by
 
 
 @dataclass(frozen=True)
@@ -51,35 +52,41 @@ class Finding:
     snippet: str
 
 
-def _rule(id, algorithm, risk, replacement, *patterns, unless=None):
+def _rule(id, algorithm, risk, replacement, *patterns, unless=None, unless_near=None):
     return Rule(
         id, algorithm, risk, replacement, tuple(re.compile(p) for p in patterns),
         re.compile(unless) if unless else None,
+        re.compile(unless_near) if unless_near else None,
     )
 
 
+# An ML-KEM call next to an elliptic-curve one is a hybrid key exchange, which is what we recommend.
+ML_KEM_CALL = r"(?i)ml_?kem\w*\.(?:generate|new(?:en|de)capsulation)|\.encapsulate\("
+NEAR = 600  # characters on each side
+
+# The size or curve is optional in these patterns: a call with a variable is still key generation.
 RULES = [
     # RSA key generation
     _rule(
         "RSA_KEYGEN", "RSA", "high", KEM,
-        r"rsa\.generate_private_key\([^)]*?key_size\s*=\s*(?P<size>\d+)",  # Python cryptography
-        r"RSA\.generate\(\s*(?P<size>\d+)",  # pycryptodome
-        r"rsa\.GenerateKey\([^,]+,\s*(?P<size>\d+)",  # Go
-        r"generateKeyPair(?:Sync)?\(\s*['\"]rsa['\"][^)]*?modulusLength:\s*(?P<size>\d+)",  # Node
+        r"rsa\.generate_private_key\((?:[^)]*?key_size\s*=\s*(?P<size>\d+))?",  # Python cryptography
+        r"RSA\.generate\((?:\s*(?P<size>\d+))?",  # pycryptodome
+        r"rsa\.GenerateKey\((?:[^,)]+,\s*(?P<size>\d+))?",  # Go
+        r"generateKeyPair(?:Sync)?\(\s*['\"]rsa['\"](?:[^)]*?modulusLength:\s*(?P<size>\d+))?",  # Node
         r"KeyPairGenerator\.getInstance\(\s*\"RSA\"",  # Java
     ),
     # Elliptic-curve key generation (use not known from the call: signing or key exchange)
     _rule(
         "ECC_KEYGEN", "ECC", "high", KEM,
-        r"ec\.generate_private_key\(\s*ec\.(?P<curve>SECP\w+)\(",  # Python
-        r"generateKeyPair(?:Sync)?\(\s*['\"]ec['\"][^)]*?namedCurve:\s*['\"](?P<curve>[\w-]+)",  # Node
+        r"ec\.generate_private_key\((?:\s*ec\.(?P<curve>SECP\w+)\()?",  # Python
+        r"generateKeyPair(?:Sync)?\(\s*['\"]ec['\"](?:[^)]*?namedCurve:\s*['\"](?P<curve>[\w-]+))?",  # Node
         r"KeyPairGenerator\.getInstance\(\s*\"EC\"",  # Java
     ),
     # ECDSA signatures
     _rule(
         "ECDSA", "ECDSA", "medium", SIG,
         r"ec\.ECDSA\(",  # Python
-        r"ecdsa\.GenerateKey\(\s*elliptic\.(?P<curve>P\d+)\(",  # Go
+        r"ecdsa\.GenerateKey\((?:\s*elliptic\.(?P<curve>P\d+)\()?",  # Go
         r"Signature\.getInstance\(\s*\"\w*withECDSA\"",  # Java
     ),
     # RSA signatures
@@ -94,11 +101,13 @@ RULES = [
         r"ecdh\.(?P<curve>P\d+)\(\)",  # Go
         r"KeyAgreement\.getInstance\(\s*\"ECDH\"",  # Java
         r"createECDH\(\s*['\"](?P<curve>[\w-]+)",  # Node
+        unless_near=ML_KEM_CALL,
     ),
     _rule(
         "X25519", "X25519", "high", KEX,
         r"X25519PrivateKey\.generate\(",  # Python
         r"ecdh\.X25519\(\)",  # Go
+        unless_near=ML_KEM_CALL,
     ),
     _rule(
         "ED25519", "Ed25519", "medium", SIG,
@@ -157,8 +166,8 @@ CONFIG_RULES = [
         "put X25519MLKEM768 first (OpenSSL 3.5+), e.g. ssl_ecdh_curve X25519MLKEM768:X25519",
         r"ssl_ecdh_curve[ \t]+[^;\n]+",  # nginx
         r"ssl_conf_command[ \t]+(?:Groups|Curves)[ \t]+[^;\n]+",  # nginx
-        r"SSLOpenSSLConfCmd[ \t]+(?:Groups|Curves)[ \t]+[^\n]+",  # Apache
-        unless=r"(?i)mlkem|\bauto\b",  # OpenSSL 3.5's default list already has X25519MLKEM768
+        r"SSLOpenSSLConfCmd[ \t]+(?:Groups|Curves|ECDHParameters)[ \t]+[^\n]+",  # Apache
+        unless=r"(?i)mlkem|\bauto(?:matic)?\b",  # OpenSSL 3.5's default list already has X25519MLKEM768
     ),
 ]
 
@@ -171,6 +180,10 @@ def match_rules(text: str, path: str, rules: list[Rule] = RULES) -> list[Finding
                 if _inside_longer_name(text, m.start()):
                     continue
                 if rule.unless and rule.unless.search(m.group(0)):
+                    continue
+                if rule.unless_near and rule.unless_near.search(
+                    text[max(0, m.start() - NEAR) : m.end() + NEAR]
+                ):
                     continue
                 line = line_at(text, m.start())
                 code = snippet(text, line)

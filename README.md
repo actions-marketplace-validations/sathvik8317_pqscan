@@ -91,7 +91,8 @@ code. Real ML-KEM-768 (FIPS 203) ships in OpenSSL 3.5+ and liboqs.
 | `sshd_config` / `ssh_config` | `KexAlgorithms` without `mlkem768x25519-sha256` or `sntrup761x25519` |
 | nginx / Apache | TLS 1.0/1.1 still allowed; `ssl_ecdh_curve` / `Groups` without `X25519MLKEM768` |
 
-Commented-out lines are skipped, and so is any line with a `pqscan: ignore` comment. Code rules run on source files (`.py .go .java .kt .js .ts ...`);
+Commented-out lines are skipped, and so is any line with a `pqscan: ignore` comment. X25519 or ECDH right next to an
+ML-KEM call is skipped too: that is a hybrid key exchange, which is what pqscan recommends. Code rules run on source files (`.py .go .java .kt .js .ts ...`);
 key, certificate and config checks run on every text file except docs (`.md .txt .rst .html`).
 
 ## Output formats
@@ -139,7 +140,7 @@ Code scanning is free for public repos. Private repos need GitHub Advanced Secur
 
 Findings in test code and test data (`tests/`, `testdata/`, `__tests__/`, `*_test.go`,
 `test_*.py`, `*.spec.ts`, `*Test.java`, ...) are still reported, but listed last and marked
-`(test)`. On rclone, 23 of 25 findings are in tests; the 2 that matter come first.
+`(test)`. On certbot, 90 of 95 findings are in tests; the 5 that matter come first.
 
 ## Install
 
@@ -153,6 +154,7 @@ Tests: `pip install -e .[dev]` then `pytest` (the dev extra adds the CycloneDX s
 ## Limits
 
 - Regex-based: a key size held in a variable shows as plain `RSA`, not `RSA-2048`.
+- The hybrid check looks 600 characters each way, so a separate plain X25519 key that close to ML-KEM code is missed.
 - Apache `SSLProtocol all` (which can still allow TLS 1.0) and cipher lists (`ssl_ciphers`) are not checked.
 - A TLS/SSH config that never sets key-exchange groups is not flagged: pqscan can't tell which OpenSSL/OpenSSH version will run it.
 

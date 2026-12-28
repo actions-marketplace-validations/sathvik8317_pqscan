@@ -13,6 +13,7 @@ CERT_EXTS = {".der", ".cer", ".crt"}  # may be binary DER
 
 TEST_PATH = re.compile(
     r"(?:^|/)(?:test[^/]*|__tests__|spec|fixtures?)/"  # tests/, testdata/, testserver/ ...
+    r"|[-_]test(?:s|data)?(?:[-_][^/]*)?/"  # integration_tests/, nginx-testdata/ ...
     r"|_test\.(?:go|py)$|(?:^|/)test_[^/]*\.py$"
     r"|\.(?:test|spec)\.[jt]sx?$|Tests?\.(?:java|kt)$"
 )
