@@ -155,7 +155,8 @@ Tests: `pip install -e .[dev]` then `pytest` (the dev extra adds the CycloneDX s
 
 - Regex-based: a key size held in a variable shows as plain `RSA`, not `RSA-2048`.
 - The hybrid check looks 600 characters each way, so a separate plain X25519 key that close to ML-KEM code is missed.
-- Apache `SSLProtocol all` (which can still allow TLS 1.0) and cipher lists (`ssl_ciphers`) are not checked.
+- Cipher lists (`ssl_ciphers`) are not checked.
+- Apache `SSLProtocol all` is flagged unless TLS 1.0 and 1.1 are both removed, even though a new OpenSSL may refuse them anyway.
 - A TLS/SSH config that never sets key-exchange groups is not flagged: pqscan can't tell which OpenSSL/OpenSSH version will run it.
 
 ## License

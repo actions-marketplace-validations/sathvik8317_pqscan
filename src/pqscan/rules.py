@@ -160,6 +160,8 @@ CONFIG_RULES = [
         "allow only TLSv1.2 and TLSv1.3",
         r"ssl_protocols[^;\n]*?(?<![\w.])TLSv1(?:\.[01])?(?![\w.])",  # nginx
         r"SSLProtocol[^\n]*?(?<![-\w.])\+?TLSv1(?:\.[01])?(?![\w.])",  # Apache. pqscan: ignore
+        # Apache's "all" includes both, so each must be taken out again
+        r"SSLProtocol[ \t]+\+?(?i:all)\b(?!(?=[^\n]*-TLSv1(?![.\d]))[^\n]*-TLSv1\.1)[^\n]*",
     ),
     _rule(
         "TLS_GROUPS_NO_PQ", "TLS key exchange (no PQ)", "high",

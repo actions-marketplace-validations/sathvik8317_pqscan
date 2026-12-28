@@ -25,6 +25,10 @@ OLD_TLS = ("TLS 1.0/1.1", "critical")
         # Apache
         ("ssl.conf", "SSLProtocol -all +TLSv1.1 +TLSv1.2", [OLD_TLS]),
         ("ssl.conf", "SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1", []),
+        ("ssl.conf", "SSLProtocol all -SSLv3", [OLD_TLS]),  # "all" includes TLS 1.0 and 1.1
+        ("ssl.conf", "SSLProtocol +ALL -SSLv3 -TLSv1", [OLD_TLS]),
+        ("ssl.conf", "SSLProtocol all -TLSv1.1", [OLD_TLS]),
+        ("ssl.conf", "SSLProtocol -all +TLSv1.2 +TLSv1.3", []),
         ("ssl.conf", "SSLOpenSSLConfCmd Groups X25519:secp256r1", [NO_PQ_TLS]),
         ("ssl.conf", "SSLOpenSSLConfCmd ECDHParameters X25519", [NO_PQ_TLS]),
         ("ssl.conf", "SSLOpenSSLConfCmd ECDHParameters Automatic", []),

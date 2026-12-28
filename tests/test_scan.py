@@ -102,6 +102,7 @@ def test_non_source_files_and_safe_crypto_are_not_flagged(make_tree):
     root = make_tree(
         {
             "README.md": "We used to call RSA.generate(2048) here.\n",
+            "app.egg-info/PKG-INFO": "Finds SSLProtocol all in Apache configs.\n",  # a copy of the README
             "sym.py": "cipher = AES.new(key, AES.MODE_GCM)\nh = hashlib.sha256(data)\n",
         }
     )
