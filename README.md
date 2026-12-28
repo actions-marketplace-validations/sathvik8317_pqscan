@@ -90,6 +90,7 @@ code. Real ML-KEM-768 (FIPS 203) ships in OpenSSL 3.5+ and liboqs.
 | SSH public keys (`authorized_keys`, `known_hosts`, `*.pub`) | `SSH RSA-3072`, `SSH Ed25519`, `SSH DSA` |
 | `sshd_config` / `ssh_config` | `KexAlgorithms` without `mlkem768x25519-sha256` or `sntrup761x25519` |
 | nginx / Apache | TLS 1.0/1.1 still allowed; `ssl_ecdh_curve` / `Groups` without `X25519MLKEM768` |
+| nginx / Apache / HAProxy cipher lists | ciphers with RSA key exchange (`AES128-SHA`, `kRSA`, ...): no forward secrecy, so one key opens all recorded traffic |
 
 Commented-out lines are skipped, and so is any line with a `pqscan: ignore` comment. X25519 or ECDH right next to an
 ML-KEM call is skipped too: that is a hybrid key exchange, which is what pqscan recommends. Code rules run on source files (`.py .go .java .kt .js .ts ...`);
@@ -155,7 +156,7 @@ Tests: `pip install -e .[dev]` then `pytest` (the dev extra adds the CycloneDX s
 
 - Regex-based: a key size held in a variable shows as plain `RSA`, not `RSA-2048`.
 - The hybrid check looks 600 characters each way, so a separate plain X25519 key that close to ML-KEM code is missed.
-- Cipher lists (`ssl_ciphers`) are not checked.
+- Cipher lists are checked only for RSA key exchange ciphers that are named. Broad words like `HIGH` or `ALL` can include them too, but are not flagged.
 - Apache `SSLProtocol all` is flagged unless TLS 1.0 and 1.1 are both removed, even though a new OpenSSL may refuse them anyway.
 - A TLS/SSH config that never sets key-exchange groups is not flagged: pqscan can't tell which OpenSSL/OpenSSH version will run it.
 

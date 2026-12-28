@@ -146,6 +146,13 @@ def _inside_longer_name(text: str, start: int) -> bool:
     return text[start].isalnum() and start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_")
 
 
+# OpenSSL names of ciphers that send the session key encrypted to the server's RSA key.
+# ECDHE-RSA-AES128-SHA is fine and so is a "!" or "-" in front (taken out of the list).
+STATIC_RSA = (
+    r"(?<![-\w!+])(?:(?:AES|CAMELLIA|ARIA)\d*-(?:GCM-|CCM8?|CBC-)?(?:SHA\d*)?|DES-CBC3-SHA|RC4-(?:SHA|MD5)"
+    r"|kRSA\b|RSA(?=\+))"
+)
+
 # Config directives: checked in every non-doc text file (sshd_config, nginx.conf, ...).
 CONFIG_RULES = [
     _rule(
@@ -170,6 +177,13 @@ CONFIG_RULES = [
         r"ssl_conf_command[ \t]+(?:Groups|Curves)[ \t]+[^;\n]+",  # nginx
         r"SSLOpenSSLConfCmd[ \t]+(?:Groups|Curves|ECDHParameters)[ \t]+[^\n]+",  # Apache
         unless=r"(?i)mlkem|\bauto(?:matic)?\b",  # OpenSSL 3.5's default list already has X25519MLKEM768
+    ),
+    _rule(
+        "TLS_STATIC_RSA", "RSA key exchange (no forward secrecy)", "high",
+        "keep only ECDHE ciphers (add :!kRSA), then TLS 1.3 with X25519MLKEM768",
+        r"ssl_ciphers[ \t]+[^;]{0,4000}?" + STATIC_RSA,  # nginx, may span lines
+        r"SSLCipherSuite[ \t]+[^\n]*?" + STATIC_RSA,  # Apache
+        r"ssl-default-(?:bind|server)-ciphers[ \t]+[^\n]*?" + STATIC_RSA,  # HAProxy
     ),
 ]
 
